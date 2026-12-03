@@ -1,0 +1,53 @@
+# 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "memebot"
+version = "0.1.0"
+description = "Risk-first Solana memecoin trading bot (paper trading by default)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+dependencies = [
+    "httpx>=0.27",
+    "websockets>=12",
+    "pydantic>=2.6",
+    "pyyaml>=6",
+    "solders>=0.21",
+    "base58>=2.1",
+    "rich>=13",
+]
+
+[project.optional-dependencies]
+ml = [
+    "scikit-learn>=1.4",
+    "numpy>=1.26",
+]
+ai = [
+    "anthropic>=1.8",
+]
+all = [
+    "scikit-learn>=1.4",
+    "numpy>=1.26",
+    "anthropic>=1.8",
+]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+    "respx>=0.21",
+]
+
+[project.scripts]
+memebot = "memebot.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["memebot*"]
+
+[tool.setuptools.package-data]
+"memebot.dashboard" = ["static/*"]   # the dashboard's page, stylesheet and script (Ideas #305)
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

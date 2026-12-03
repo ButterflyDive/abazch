@@ -1,0 +1,51 @@
+# 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+
+# Secrets - NEVER commit these (any .env-like name, e.g. a mistyped .enve)
+.env
+.env*
+!.env.example
+*.keypair.json
+*keypair*.json
+*wallet*.json
+id.json
+keys/
+
+# Runtime data and your own settings
+config.yaml
+/data/
+/boost_shadow.csv
+data/*.db
+data/*.db-*
+data/history/
+logs/
+*.log
+
+# Trained models and generated reports (local to each install)
+models/
+reports/
+
+# Claude Code agents' temporary worktrees
+/.claude/worktrees/
+
+# personal records the bot writes (memebot share, memebot tax-export)
+memebot_share_*.txt
+tax_*/
+
+# the old-history backtest's fetched days (large) and its scratch journal (research/history_backtest.py)
+research/history_backtest/raw/
+research/history_backtest/scratch_journal.db*
+research/history_backtest/v2/
+# the fresh test days' downloads, adapters and pack (research/fresh_data.py)
+research/history_backtest/fresh/
+research/quant/*/cache/

@@ -1,0 +1,284 @@
+# 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+# memebot configuration. Copy to config.yaml (`memebot init` does this).
+# Every value below is the default, so you only need to keep the lines you change.
+# Secrets (API keys, wallet) go in .env, NEVER in this file.
+
+# paper = fake money, real market data (START HERE). live = real money.
+# live also requires MEMEBOT_I_UNDERSTAND_THE_RISKS=yes in .env
+mode: paper
+
+api:
+  rpc_url: https://api.mainnet-beta.solana.com   # replaced by Helius automatically if HELIUS_API_KEY is set
+  jupiter_rps: 0.9        # Jupiter free tier = 1 request/second per organisation
+  dexscreener_rps: 4.0
+  rugcheck_rps: 2.0
+  rpc_rps: 8.0
+  rpc_monthly_credits: 1000000   # your RPC plan's credits a month (Helius free 1M, Developer 10M): `memebot doctor`
+                                 # shows the month's use and projection (research/RPC_BUDGET_OCT26.md)
+
+discovery:
+  pumpportal_new_tokens: true     # free stream of new pump.fun launches (curve strategy + launch stats)
+  pumpportal_migrations: true     # free stream of graduations (migration strategy)
+  pumpportal_token_trades: false  # metered: 0.01 SOL per 10k events. Needed for the curve strategy
+  dexscreener_profiles: true
+  dexscreener_boosts: true
+  jupiter_trending: true
+  jupiter_trending_interval: 1h
+  poll_interval_s: 30
+  watch_minutes: 45               # how long a candidate is re-checked before being dropped
+  reevaluate_every_s: 20
+
+safety:                           # hard filters: failing ANY of these = never buy
+  require_mint_authority_revoked: true
+  require_freeze_authority_revoked: true
+  reject_dangerous_token2022: true  # permanent delegate, non-transferable, pausable, transfer hooks
+  max_transfer_fee_bps: 0
+  max_top1_holder_pct: 12
+  max_top10_holder_pct: 40
+  max_creator_holding_pct: 10
+  max_rugcheck_score_normalised: 60
+  reject_jupiter_sus: true
+  min_organic_score: 20
+  max_creator_launches_24h: 3
+  max_dev_initial_buy_pct: 12
+  check_sell_route: true          # round-trip quote before every buy (honeypot / thin pool check)
+  max_sell_route_impact_pct: 15
+  max_roundtrip_loss_pct: 12      # buy+sell quote at the real position size may lose at most this
+  max_fdv_to_liquidity: 60        # FDV more than 60x pool liquidity = fragile, rejected
+  check_linked_holders: true      # before buying: top holders funded by one wallet count as ONE holder
+  max_linked_pct: 40              # all linked wallet groups together may hold at most this %
+  use_rugcheck: true
+
+strategies:
+  boost:                          # buy late on the bonding curve, sell into pump.fun's BOOST buyback (research/POSTMORTEM.md)
+    enabled: true
+    entry_frac: 0.60              # watch: a coin first seen at 60-97% of the graduation market cap (~411 SOL) is a
+    max_frac: 0.97                #   trigger (shadow trade, curve trades and holders recorded)
+    buy_frac: 0.85                # buy once it reaches 85% (Sept 28 sweep: buying at 60% with a -30% stop lost ~5% a
+    max_buy_frac: 0.97            #   trade with realistic fills; 85% with no stop was the best region), not past 97%
+    buy_check_s: 15               # look again 15 s after first seeing 85%; buy only if it's still there, else look
+                                  #   again each minute: skips coins that spike to 85% and crash (Ideas #184)
+    buy_confirm_s: 0              # older wait (used only with buy_check_s: 0)
+    max_creator_fee_bps: 100      # skip coins whose creator set a fee above 1% a side (Ideas #195)
+    min_climb_avg_buy_sol: 0.0    # off: skipping small-buy climbs dropped the better coins in October (#203)
+    skip_hours_utc: [0, 1, 2, 3, 4, 5]   # no buys 00:00-06:00 UTC, the night was worse (#285); [] = any hour
+    slow_market_max_grads: 0      # 40: no buys when 40 or fewer coins graduated in the last hour (#157);
+                                  # 0 = off until its Nov 14 check holds (Telegram: /switch slowmarket)
+    skip_mayhem: true             # pump.fun's Mayhem (AI-agent) coins get no BOOST buyback
+    buyback_watch: true           # read pump.fun's buyback from the chain after graduations; alert if it changes
+    buyback_watch_per_hour: 12    #   (alerts only; research/BOOST_MONITOR_OCT26.md)
+    scan_source: board            # fallback: find coins on-chain while pump.fun's board fails (Cloudflare);
+                                  #   chain: on-chain only. Test first: memebot chain-scan
+                                  #   (research/ONCHAIN_DISCOVERY_OCT26.md)
+    insider_alarm: false          # sell on the curve if the biggest holders at the buy sell 10% of their bag (#179)
+    buy_wait_minutes: 120         # stop watching a trigger after this long
+                                  # BOOST has no stop; it sells at g+30 under 1.1x (the hybrid), else on the
+                                  # buyback agent's buy at 294-306 s: exit_overrides.boost (README)
+    max_below_peak_pct: 15        # skip coins already 15%+ below their high
+    max_positions: 2
+    shadow_gate: true             # real money only trades while the shadow trades say the BOOST still works
+    shadow_gate_mode: graduation  # off while too few of the last 50 shadow trades graduated (#222); "average" = old rule
+    shadow_grad_trades: 50
+    shadow_window_hours: 24       # the "average" rule only:
+    shadow_min_trades: 20
+    shadow_min_avg_pct: 5         # trade only while they average above +5% (0 = any profit)
+    paper_ignores_switch: true    # paper buys even while the switch is off, to measure the rule (real money never)
+    priority_fee_sol: 0.0001      # buys aren't a race (0.0001 since Oct 5, Ideas #218)
+    buy_slippage_bps: 800         # most a BOOST buy may fill above the price seen: limits sandwich bots (research/COSTS.md)
+    sell_slippage_bps: 1000       # the BOOST sale's limit (real money): at 3% it failed on ~1 in 5 and sold 10 s later into the dump (Ideas #268)
+    live_gate: true               # live mode: no real-money BOOST trades until the shadow trades prove it:
+    live_min_shadow_trades: 200   #   this many closed ...
+    live_min_shadow_days: 14      #   ... over at least this many days ...
+    live_min_shadow_avg_pct: 0    #   ... averaging above this
+    live_min_shadow_sd: 1.0       #   ... by more than this many standard errors (not luck)
+    # Other rule sets replayed on every shadow trade, shown side by side in `memebot report` and the daily
+    # email. Report only: nothing switches by itself. Leave it out for the defaults (stops -25/-40, a split
+    # stop, selling 120/240 s after graduation, taking +100% early, a 15-min curve time stop, a 1-minute
+    # confirmation, only coins within 5% of their high); {} turns it off. Your own, for example:
+    # shadow_variants:
+    #   "stop -35%": {stop_pct: 35}
+    #   "no trades 00-06 UTC": {skip_hours_utc: [0, 1, 2, 3, 4, 5]}
+    #   "top 10 hold under 30%": {feature_max: {holders_top10_pct: 30}}   # any column of export-shadow
+    record_trigger_context: true  # save the 300 curve trades before each trigger, and (with a private RPC such as
+                                  # Helius) the largest holders at that moment; replay every closed shadow trade
+                                  # second by second. For checks and later studies: nothing trades on it
+  migration:                      # graduated pump.fun tokens, after the post-graduation dump settles
+    enabled: false                # loses 7.1% a trade after fees on 2,344 graduations (research/POSTMORTEM.md)
+    min_score: 60
+    min_minutes_after_migration: 7   # pump.fun BOOST buys for the first 5 min after graduation; wait it out
+    max_minutes_after_migration: 90
+    min_liquidity_usd: 20000
+    max_drop_from_first_pct: 0    # 0 = off: in the candle replay, recovered 60%+ dips were the best trades
+    max_mcap_vs_graduation: 0     # e.g. 1.5 = only buy under 1.5x the graduation market cap. 0 = off (no edge on unbiased data)
+    expected_move_pct: 50
+  momentum:                       # established tokens trending up with accelerating volume
+    enabled: false                # no better than random entries in the candle replay: off
+    min_score: 60
+    min_age_hours: 2
+    min_liquidity_usd: 60000
+    min_market_cap_usd: 300000
+    max_market_cap_usd: 60000000
+    max_price_change_1h_pct: 150
+    expected_move_pct: 30
+  curve:                          # HIGH RISK: buys tokens still on the bonding curve
+    enabled: false                # requires discovery.pumpportal_token_trades: true
+    min_score: 68
+    min_progress: 0.30
+    max_progress: 0.80
+    min_unique_buyers: 25
+  copytrade:                      # follows several tracked wallets buying the same token
+    enabled: false
+    wallets: []                   # paste wallet addresses here
+    mode: follow                  # follow = buy with them; fade = never enter within 30 min after they buy
+    min_distinct_wallets: 2
+    window_minutes: 20
+    # not being the copied wallet's exit liquidity (find wallets with `memebot find-insiders`)
+    fast_path: true               # copy the moment their buy is seen, not on the next watchlist check
+    only_first_buy: true          # ignore their adds (a common bait)
+    max_price_move_pct: 15        # skip if the price already ran this far past their buy
+    mirror_sells: true            # they sell any of it -> we sell all of ours at once
+    min_leader_hold_s: 60         # skip wallets that usually flip within a minute
+    drop_after_copies: 5          # stop copying a wallet whose last 5 copies ...
+    drop_below_avg_pct: -5        # ... averaged below -5%
+  swing:                          # established memecoins, daily trend rule (research/PROFITABLE_BOTS.md)
+    enabled: false                # experimental: no better than random over a year of data
+    sma_days: 20
+    market_filter: true           # only buy while the memecoin market (equal-weight index) is rising
+    max_positions: 3
+
+exits:
+  stop_loss_pct: 25
+  take_profits:                   # sell_fraction is of the ORIGINAL position
+    - {gain_pct: 100, sell_fraction: 0.5}   # at 2x, take your initial stake back
+    - {gain_pct: 300, sell_fraction: 0.25}  # at 4x, take more
+  trailing_activate_pct: 40
+  trailing_distance_pct: 25
+  trailing_vol_mult: 0            # >0 = volatility-adaptive trail (e.g. 3 = 3x the token's 5-min volatility)
+  time_stop_minutes: 45
+  time_stop_min_gain_pct: 10
+  max_hold_hours: 24
+  emergency_liquidity_drop_pct: 50
+  emergency_price_crash_pct: 45
+  check_interval_s: 2             # re-price open positions this often (price feed)
+  fast_price: true                # also read held tokens' price straight from the pool on-chain
+  fast_price_interval_s: 2        # 1 RPC call per interval while holding; keep >= 2 on Helius free
+  front_run_walls: false          # sell just below crowd take-profit walls (2x/3x graduation mcap, $100k, $1M...)
+  sell_into_boost_pct: 0          # curve positions: sell this % into pump.fun's 5-min post-graduation buyback
+
+risk:                             # `memebot init --bankroll 0.8` tunes this section for your bankroll
+  starting_balance_sol: 5.0       # paper-mode bankroll
+  risk_per_trade_pct: 1.5         # % of your equity you lose if a stop loss is hit
+  max_position_pct: 8
+  min_position_sol: 0.05
+  max_position_sol: 2.0
+  max_open_positions: 5
+  max_positions_per_strategy: 3
+  daily_loss_limit_pct: 8         # stop opening trades for the rest of the UTC day
+  weekly_limit_hits: 3            # hit the daily limit this often within weekly_window_days (0 = off) ...
+  weekly_window_days: 7
+  weekly_pause_days: 3            # ... and pause new trades this many more days (Ideas #293; paper only reports it)
+  max_drawdown_pct: 25            # kill switch: stop everything until you reset it
+  paper_ignores_pauses: true      # paper keeps trading through the kill switch / daily limit and reports
+                                  # when real money would have stopped (real money always obeys them)
+  consecutive_loss_cooldown: 4
+  cooldown_minutes: 60
+  min_edge_multiple: 2.5          # target move must be >= 2.5x the round-trip cost
+  reserve_sol: 0.05               # never trade this SOL: it pays the fees to sell
+  quiet_hours_edge_multiple: 0    # leave off: real data says 06-14 UTC was the BEST window, not the worst
+
+execution:
+  router: build                   # build = Jupiter's fee-free router for everything (~1 point a trade
+                                  # cheaper, the default since Oct 5; `memebot live-check --swap` checks it);
+                                  # auto = PumpPortal for curve tokens, Jupiter for everything else
+  default_slippage_bps: 300
+  curve_slippage_bps: 1500
+  emergency_slippage_bps: 2500
+  priority_fee_sol: 0.0001        # sells and build/PumpPortal trades (x3 when urgent); 0.0001 since Oct 5
+  jupiter_tx_cost_sol: 0.0005     # estimate of the network fee Jupiter picks for its trades
+  close_empty_accounts: true      # get the ~0.002 SOL token-account deposit back after each exit
+  max_normal_slippage_bps: 1200   # retried normal sells stay under 12% (loose slippage feeds sandwich bots)
+  reconcile_sell_orphans: false   # live: also sell tokens found in the wallet without a position (else: one alert)
+
+paper:
+  latency_ms: 900
+  fail_rate: 0.04
+  extra_slippage_bps: 80
+
+paper_tests:                      # registered paper tests with books of their own (research/PAPER_TESTS_NOV15.md)
+  l99: true                       # the late-curve rule on the 5-s look; never touches BOOST's trades (`memebot l99`)
+  sd300: true                     # the sudden-death filter as a flag on today's buys; never changes a buy (`memebot sd300`)
+
+recorders:                        # report-only data for a later registered study (research/quant/RECORDERS_NOV21.md)
+  part1: true                     # all five below: no RPC credits, no trading change, doctor shows counts only
+  looks: true                     # the curve at each 5-s scan for 2 min after each look, and when the curve completed
+  shadow_flags: true              # why the shadow book didn't trade a look-buy (race cut, no candle entry, other)
+  agent: true                     # the buyback agent's last buy on each decision path's graduate
+  fills: true                     # each paper fill: decided price, fill, dearest and cheapest trade in its 2 s
+  watch: true                     # the changepoint sale and the insider watch's balance series (never acted on)
+  retain_days: 120                # rows older than this are deleted (~0.3 MB a day, under 1; 0 = kept forever)
+
+notify:
+  email_enabled: true             # needs EMAIL_ADDRESS + EMAIL_APP_PASSWORD in .env (memebot test-email)
+  email_digest_minutes: 60        # buys/sells are bundled into one email this often (0 = one per trade)
+  email_max_per_hour: 12          # alert storm protection
+  telegram_enabled: false         # set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env
+  telegram_commands: true         # control the bot from Telegram (only your chat id is obeyed)
+  telegram_allow_update: false    # true: /update yes downloads the newest version and restarts (needs supervise)
+  test_reminders: true            # one message the first time each registered test is ready to run (never a result)
+
+crowd:                            # free trade feed for graduated tokens (GeckoTerminal), see CROWD_RESEARCH.md
+  pool_trades: true
+  rps: 0.4                        # GeckoTerminal's free limit is ~30 requests/minute
+  min_score_to_poll: 45           # only poll candidates that could become trades
+
+resilience:                       # running unattended (see "Running 24/7" in README.md)
+  offline_after_s: 45             # nothing got through for this long = internet down: pause new trades
+  resume_grace_s: 120             # after reconnecting, wait for fresh data before trading again
+  heartbeat_interval_s: 300       # ping HEARTBEAT_URL (healthchecks.io) this often
+  keep_awake: true                # ask Windows/macOS not to idle-sleep while the bot runs (ends with the bot)
+  sleep_gap_s: 90                 # a gap this long in the bot's 5 s checks = the computer slept: open trades
+                                  # are marked unwatched and `memebot report` leaves them out
+  popup_when_blocked: true        # Windows: a message box on screen when a web filter blocks the bot's sites
+                                  # (usually the VPN dropped when the laptop slept)
+
+ml:                               # our own prediction models (pip install -e ".[ml]")
+  enabled: true
+  model_dir: models
+  record_observations: true       # collect training data: features + what happened 15m/1h/4h later
+  rug_block_threshold: 0.85       # reject if the rug model says P(rug) >= 85%
+  min_auc: 0.62                   # a model must beat this out-of-sample before it is used
+  min_graduation_lift: 2.0        # curve strategy: skip launches the graduation model rates below 2x base rate
+
+reputation:                       # long-term memory of every creator wallet
+  enabled: true
+  max_creator_rugs: 2             # reject creators whose past tokens collapsed this many times
+  max_funder_rugger_creators: 2   # reject if the creator's funding wallet also funded this many ruggers
+  trace_funders: true
+  creator_history: true           # look up the creator's whole pump.fun launch history (graduated coins only)
+  max_creator_launches: 20        # reject serial launchers with this many earlier launches (0 = off)
+  max_launches_without_graduation: 5   # ...or this many earlier launches and none graduated (0 = off)
+
+money_manager:                    # Ideas #292: grow the bankroll with its profits up to a target, then bank the rest
+  enabled: false                  # off: profit_sweep banks part of every win (below)
+  target_sol: auto                # or a number of SOL. auto: where a trade reaches its best size (memebot capacity)
+  assumed_edge_pct: 4.0           # the edge a trade keeps at small size; paper measures the real one
+  cap_size_at_optimum: true       # never a bigger trade than the best size (price impact eats the edge past it)
+
+profit_sweep:                     # bank part of every win in USDC (the bot never trades the vault)
+  enabled: true
+  stable_pct: 50                  # % of each profit to bank
+  min_sweep_sol: 0.1
+  only_above_start: true          # rebuild the starting bankroll before banking anything
+
+review:                           # nightly Claude review (pip install -e ".[ai]" + ANTHROPIC_API_KEY)
+  enabled: true
+  hour_utc: 0
+  model: claude-opus-5-5
+  effort: high
+
+storage:
+  db_path: data/memebot.db
+  log_dir: logs
+  retain_days: 45                 # old skip/error logs are deleted after this (trades are kept forever)
+  raw_retain_days: 120            # raw curve trades / price paths saved at BOOST triggers (0 = keep forever)
+  warn_size_mb: 2000              # the daily email warns when the journal is bigger than this
